@@ -54,10 +54,26 @@ def test_the_spider_is_named_feed_and_declares_its_item_fields() -> None:
     assert {"title", "url", "summary"} <= set(spider.item_fields)
 
 
-def test_summary_is_trimmed_to_300_characters_and_stripped_of_markup(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_summary_is_cut_back_to_the_last_whole_word_within_300_characters(monkeypatch: pytest.MonkeyPatch) -> None:
     items = _run(_rss(("T", "https://example.test/1", "&lt;p&gt;" + "word " * 200 + "&lt;/p&gt;")), monkeypatch)
-    assert len(items[0]["summary"]) <= 300
-    assert "<" not in items[0]["summary"]
+    # Items are deduplicated by content, so this is the exact text the private repo's feed Spider made.
+    assert items[0]["summary"] == " ".join(["word"] * 60) + "…"
+
+
+def test_summary_decodes_entities_even_when_the_feed_escapes_html_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    description = "&lt;p&gt;Django &amp;amp; PostgreSQL,&lt;br&gt;remote &amp;lt;EU&amp;gt;&lt;/p&gt;"
+    items = _run(_rss(("T", "https://example.test/1", description)), monkeypatch)
+    assert items[0]["summary"] == "Django & PostgreSQL, remote <EU>"
+
+
+def test_entries_without_a_title_or_a_link_are_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = _run(_rss(("", "https://example.test/1", "x"), ("No link", "", "x"), ENTRIES[0]), monkeypatch)
+    assert [i["title"] for i in items] == ["Python developer"]
+
+
+def test_title_keeps_its_inner_spacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = _run(_rss(("  Senior  Engineer ", "https://example.test/1", "x")), monkeypatch)
+    assert items[0]["title"] == "Senior  Engineer"
 
 
 @pytest.mark.parametrize(
@@ -74,9 +90,20 @@ def test_keywords_match_whole_words_ignoring_case(keyword: str, text: str, expec
     assert matches_keyword(keyword, text) is expected
 
 
-def test_include_matches_title_or_summary_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_include_matches_the_title_only_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     items = _run(_rss(*ENTRIES), monkeypatch, include="python")
+    assert [i["title"] for i in items] == ["Python developer"]
+
+
+def test_include_in_title_and_description_also_searches_the_description(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = _run(_rss(*ENTRIES), monkeypatch, include="python", include_in="title and description")
     assert [i["title"] for i in items] == ["Python developer", "Designer"]
+
+
+def test_include_in_keeps_the_option_names_saved_queries_use() -> None:
+    include_in = next(field for field in FeedSpider.config_fields if field.key == "include_in")
+    assert include_in.choices == ("title", "title and description")
+    assert include_in.default == "title"
 
 
 def test_include_in_title_ignores_the_summary(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -84,19 +111,15 @@ def test_include_in_title_ignores_the_summary(monkeypatch: pytest.MonkeyPatch) -
     assert [i["title"] for i in items] == ["Python developer"]
 
 
-def test_include_in_summary_ignores_the_title(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run(_rss(*ENTRIES), monkeypatch, include="python", include_in="summary")
-    assert [i["title"] for i in items] == ["Designer"]
-
-
 def test_include_takes_several_comma_separated_keywords(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run(_rss(*ENTRIES), monkeypatch, include="go, designer")
+    items = _run(_rss(*ENTRIES), monkeypatch, include="go, designer", include_in="title and description")
     assert [i["title"] for i in items] == ["Go engineer", "Designer"]
 
 
-def test_exclude_drops_entries_matching_title_or_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_exclude_looks_at_the_title_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    # "Google" is only in the Go engineer's description, so it doesn't exclude it.
     items = _run(_rss(*ENTRIES), monkeypatch, exclude="google, designer")
-    assert [i["title"] for i in items] == ["Python developer"]
+    assert [i["title"] for i in items] == ["Python developer", "Go engineer"]
 
 
 @pytest.mark.parametrize(
