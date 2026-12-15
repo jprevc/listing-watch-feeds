@@ -34,6 +34,7 @@ Changelog = "https://github.com/jprevc/listing-watch-feeds/blob/main/CHANGELOG.m
 # must never change once released.
 [project.entry-points."listing_watch.spiders"]
 feed = "listing_watch_feeds.feed:FeedSpider"
+job_board = "listing_watch_feeds.job_board:JobBoardSpider"
 hn_whoishiring = "listing_watch_feeds.hn:HnWhoIsHiringSpider"
 
 [tool.uv.sources]
