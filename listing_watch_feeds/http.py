@@ -31,7 +31,8 @@ def fetch_url(
     """
     Returns the body of ``url`` fetched with a GET request that names this Plugin in its User-Agent.
 
-    A 502, 503 or 504 response, a connection failure or a timeout is retried, waiting a little longer each time, up to ``attempts`` tries in
+    A 502, 503 or 504 response, a connection failure or a timeout is retried, waiting a little longer each time,
+    up to ``attempts`` tries in
     total. Any other HTTP error is raised at once. Only http and https URLs are fetched, and bodies over
     ``MAX_BODY_BYTES`` are refused.
 
