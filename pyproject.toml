@@ -35,6 +35,7 @@ Changelog = "https://github.com/jprevc/listing-watch-feeds/blob/main/CHANGELOG.m
 [project.entry-points."listing_watch.spiders"]
 feed = "listing_watch_feeds.feed:FeedSpider"
 job_board = "listing_watch_feeds.job_board:JobBoardSpider"
+hn_whoishiring = "listing_watch_feeds.hn:HnWhoIsHiringSpider"
 
 [tool.uv.sources]
 listing-watch = { git = "https://github.com/jprevc/listing-watch", branch = "master" }
