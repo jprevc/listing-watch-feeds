@@ -13,10 +13,10 @@ def test_plugin_satisfies_the_core_contract() -> None:
     check_plugin("listing-watch-feeds")
 
 
-def test_registered_spider_names_are_exactly_feed() -> None:
+def test_registered_spider_names_are_exactly_feed_and_hn_whoishiring() -> None:
     names = sorted(
         ep.name
         for ep in entry_points(group="listing_watch.spiders")
         if ep.dist and ep.dist.name == "listing-watch-feeds"
     )
-    assert names == ["feed"]
+    assert names == ["feed", "hn_whoishiring"]
