@@ -17,6 +17,8 @@ dependencies = [
     # The Core's master, from git (see [tool.uv.sources]), as in the private Spiders repo: the Spiders are
     # tested against the Core's current master, which is what's deployed.
     "listing-watch",
+    # The feed Spider's summaries must stay byte-for-byte what they were, and they were made with it.
+    "beautifulsoup4>=4.9",
 ]
 
 [[project.authors]]

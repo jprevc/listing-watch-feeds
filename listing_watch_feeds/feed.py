@@ -4,11 +4,13 @@ The feed Spider: reads an RSS 2.0 or Atom feed and returns its entries as Items.
 
 from __future__ import annotations
 
+import html
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import bs4
 from listing_watch.config_field import ConfigField
 from listing_watch.spiders import Spider, SpiderItem
 
@@ -16,10 +18,9 @@ from listing_watch_feeds import http
 
 SUMMARY_MAX_LENGTH = 300
 ATOM_NAMESPACE = "{http://www.w3.org/2005/Atom}"
+# The setting's values are stored in Queries, so they keep the names the private Spiders repo gave them.
 INCLUDE_IN_TITLE = "title"
-INCLUDE_IN_SUMMARY = "summary"
-INCLUDE_IN_BOTH = "title and summary"
-_TAG_PATTERN = re.compile(r"<[^>]+>")
+INCLUDE_IN_TITLE_AND_DESCRIPTION = "title and description"
 
 
 class NotAFeedError(ValueError):
@@ -28,11 +29,11 @@ class NotAFeedError(ValueError):
 
 @dataclass(frozen=True)
 class _Entry:
-    """One feed entry: its title, link and plain-text summary."""
+    """One feed entry: its title, its link, and its description as the feed gives it (usually HTML)."""
 
     title: str
     url: str
-    summary: str
+    description: str
 
 
 def parse_keywords(text: str | None) -> list[str]:
@@ -59,16 +60,31 @@ def matches_keyword(keyword: str, text: str) -> bool:
 
 
 def clean_text(raw: str | None) -> str:
-    """Returns ``raw`` with HTML tags removed and whitespace collapsed; empty when ``raw`` is ``None``."""
-    return " ".join(_TAG_PATTERN.sub(" ", raw or "").split())
+    """
+    Returns ``raw`` as plain text: HTML tags removed, entities decoded and whitespace collapsed; empty when
+    ``raw`` is ``None``.
+
+    Entities are decoded a second time after the markup is parsed, because feeds often escape HTML twice.
+    Items are deduplicated by their content, so this must keep giving the same text for the same input:
+    it matches what the feed Spider produced in the private Spiders repo.
+    """
+    text = bs4.BeautifulSoup(raw or "", "html.parser").get_text(" ")
+    return " ".join(html.unescape(text).split())
 
 
-def _child_text(element: ET.Element, *tags: str) -> str:
-    """Returns the cleaned text of the first of ``element``'s children named in ``tags`` that has any."""
-    for tag in tags:
-        child = element.find(tag)
-        text = clean_text("".join(child.itertext())) if child is not None else ""
-        if text:
+def _atom_content(entry: ET.Element) -> str:
+    """
+    Returns an Atom entry's summary, or its content when the summary is empty, as markup; empty if it has neither.
+
+    Text summaries hold escaped HTML, read as is. An XHTML summary holds child elements instead, so its text is
+    read from them.
+    """
+    for tag in (f"{ATOM_NAMESPACE}summary", f"{ATOM_NAMESPACE}content"):
+        child = entry.find(tag)
+        if child is None:
+            continue
+        text = child.text if child.text and child.text.strip() else "".join(child.itertext())
+        if text.strip():
             return text
     return ""
 
@@ -98,29 +114,35 @@ def parse_feed(document: bytes) -> list[_Entry]:
     if root.tag == "rss":
         return [
             _Entry(
-                title=_child_text(item, "title"),
-                url=_child_text(item, "link"),
-                summary=_child_text(item, "description"),
+                title=(item.findtext("title") or "").strip(),
+                url=(item.findtext("link") or "").strip(),
+                description=item.findtext("description") or "",
             )
-            for item in root.iterfind("./channel/item")
+            for item in root.iter("item")
         ]
     if root.tag == f"{ATOM_NAMESPACE}feed":
         return [
             _Entry(
-                title=_child_text(entry, f"{ATOM_NAMESPACE}title"),
-                url=_atom_link(entry),
-                summary=_child_text(entry, f"{ATOM_NAMESPACE}summary", f"{ATOM_NAMESPACE}content"),
+                title=(entry.findtext(f"{ATOM_NAMESPACE}title") or "").strip(),
+                url=_atom_link(entry).strip(),
+                description=_atom_content(entry),
             )
-            for entry in root.iterfind(f"{ATOM_NAMESPACE}entry")
+            for entry in root.iter(f"{ATOM_NAMESPACE}entry")
         ]
     raise NotAFeedError("The URL doesn't return an RSS or Atom feed: its root element is neither rss nor feed.")
 
 
 def trim_summary(summary: str) -> str:
-    """Returns ``summary`` cut to ``SUMMARY_MAX_LENGTH`` characters, ending in an ellipsis when it was cut."""
+    """
+    Returns ``summary`` unchanged when it fits in ``SUMMARY_MAX_LENGTH`` characters; otherwise its first
+    ``SUMMARY_MAX_LENGTH`` characters cut back to the last whole word, followed by an ellipsis.
+
+    Items are deduplicated by their content, so the cut must stay where the private Spiders repo's feed Spider
+    put it.
+    """
     if len(summary) <= SUMMARY_MAX_LENGTH:
         return summary
-    return summary[: SUMMARY_MAX_LENGTH - 1].rstrip() + "…"
+    return summary[:SUMMARY_MAX_LENGTH].rsplit(" ", 1)[0] + "…"
 
 
 class FeedSpider(Spider):
@@ -130,26 +152,31 @@ class FeedSpider(Spider):
     Config:
 
     - ``include``: comma-separated keywords; an entry is kept if any of them matches.
-    - ``include_in``: which fields ``include`` is matched against: ``title``, ``summary`` or
-      ``title and summary`` (the default).
-    - ``exclude``: comma-separated keywords; an entry is dropped if any of them matches its title or summary.
+    - ``include_in``: where ``include`` is matched: ``title`` (the default) or ``title and description``.
+    - ``exclude``: comma-separated keywords; an entry is dropped if any of them matches its title.
 
-    Matching is whole-word and case-insensitive.
+    Matching is whole-word and case-insensitive. Entries without a title or a link are skipped.
     """
 
     item_fields = ("title", "url", "summary")
     config_fields = (
-        ConfigField(key="include", label="Include keywords", help_text="Comma-separated; keep entries matching any."),
+        ConfigField(
+            key="include",
+            label="Include keywords",
+            help_text="Comma-separated. Keep only entries that mention one of these. Blank keeps everything.",
+        ),
         ConfigField(
             key="include_in",
-            label="Match include keywords in",
-            choices=(INCLUDE_IN_BOTH, INCLUDE_IN_TITLE, INCLUDE_IN_SUMMARY),
-            default=INCLUDE_IN_BOTH,
+            label="Include keywords match",
+            help_text="Where Include keywords are looked for. Descriptions mention many technologies in passing, "
+            "so the title alone is stricter; feeds with uninformative titles need the description.",
+            choices=(INCLUDE_IN_TITLE, INCLUDE_IN_TITLE_AND_DESCRIPTION),
+            default=INCLUDE_IN_TITLE,
         ),
         ConfigField(
             key="exclude",
             label="Exclude keywords",
-            help_text="Comma-separated; drop entries whose title or summary matches any.",
+            help_text="Comma-separated. Drop entries whose title mentions any of these.",
         ),
     )
 
@@ -167,21 +194,24 @@ class FeedSpider(Spider):
         """
         entries = parse_feed(http.fetch_url(self.url))
         return [
-            {"title": entry.title, "url": entry.url, "summary": trim_summary(entry.summary)}
+            {"title": entry.title, "url": entry.url, "summary": trim_summary(clean_text(entry.description))}
             for entry in entries
-            if self._passes_filters(entry)
+            if entry.title and entry.url and self._passes_filters(entry)
         ]
 
     def _passes_filters(self, entry: _Entry) -> bool:
-        """Returns whether ``entry`` matches an include keyword (if any are set) and no exclude keyword."""
+        """
+        Returns whether ``entry`` matches an include keyword (if any are set) and its title no exclude keyword.
+
+        Include keywords are looked for in the description as the feed gives it, markup included, as the private
+        Spiders repo's feed Spider did, so a Query keeps matching the same entries.
+        """
         include = parse_keywords(self.config.get("include"))
         exclude = parse_keywords(self.config.get("exclude"))
-        include_in = self.config.get("include_in", INCLUDE_IN_BOTH)
-        searched = {
-            INCLUDE_IN_TITLE: entry.title,
-            INCLUDE_IN_SUMMARY: entry.summary,
-        }.get(include_in, f"{entry.title}\n{entry.summary}")
-        both = f"{entry.title}\n{entry.summary}"
+        if self.config.get("include_in", INCLUDE_IN_TITLE) == INCLUDE_IN_TITLE:
+            searched = entry.title
+        else:
+            searched = f"{entry.title}\n{entry.description}"
         if include and not any(matches_keyword(word, searched) for word in include):
             return False
-        return not any(matches_keyword(word, both) for word in exclude)
+        return not any(matches_keyword(word, entry.title) for word in exclude)
