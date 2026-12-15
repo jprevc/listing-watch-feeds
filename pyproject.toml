@@ -32,7 +32,8 @@ Changelog = "https://github.com/jprevc/listing-watch-feeds/blob/main/CHANGELOG.m
 
 # Spiders register under `listing_watch.spiders`. The entry-point name is the name Queries store, so it
 # must never change once released.
-# [project.entry-points."listing_watch.spiders"]
+[project.entry-points."listing_watch.spiders"]
+feed = "listing_watch_feeds.feed:FeedSpider"
 
 [tool.uv.sources]
 listing-watch = { git = "https://github.com/jprevc/listing-watch", branch = "master" }
