@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "listing-watch-feeds"
+version = "0.1.0"
+description = "Public Spiders for Listing Watch: RSS/Atom feeds and job boards' public posting APIs."
+readme = "README.md"
+requires-python = ">=3.12"
+keywords = ["listing-watch", "rss", "atom", "jobs", "ashby", "greenhouse", "lever"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    # The Core's master, from git (see [tool.uv.sources]), as in the private Spiders repo: the Spiders are
+    # tested against the Core's current master, which is what's deployed.
+    "listing-watch",
+]
+
+[[project.authors]]
+name = "Jost Prevc"
+
+[project.license]
+text = "MIT"
+
+[project.urls]
+Homepage = "https://github.com/jprevc/listing-watch-feeds"
+Repository = "https://github.com/jprevc/listing-watch-feeds"
+Changelog = "https://github.com/jprevc/listing-watch-feeds/blob/main/CHANGELOG.md"
+
+# Spiders register under `listing_watch.spiders`. The entry-point name is the name Queries store, so it
+# must never change once released.
+# [project.entry-points."listing_watch.spiders"]
+
+[tool.uv.sources]
+listing-watch = { git = "https://github.com/jprevc/listing-watch", branch = "master" }
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov", "pylint", "pre-commit", "black[d]", "ruff", "mypy"]
+
+[tool.setuptools]
+packages = ["listing_watch_feeds"]
+
+[tool.mypy]
+python_version = "3.12"
+check_untyped_defs = true
+disallow_any_generics = true
+disallow_incomplete_defs = true
+disallow_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]  # line length is the formatter's job
+
+[tool.black]
+line-length = 120
+
+[tool.pytest.ini_options]
+addopts = "--cov=listing_watch_feeds --cov-report=xml --cov-report=term"

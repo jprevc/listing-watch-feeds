@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  # Nightly, so a merge to the Core's master that breaks the Spiders shows up here before a deploy.
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-caching: true
+      # Test against the Core's current master, not the commit uv.lock happens to hold.
+      - run: uv lock --upgrade-package listing-watch
+      - run: uv sync --python 3.12
+      - run: uv run pytest
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-caching: true
+      - run: uv lock --upgrade-package listing-watch
+      - run: uv sync --python 3.12
+      - run: uv run ruff check .
+      - run: uv run mypy .
+      - run: uv run pylint listing_watch_feeds tests
