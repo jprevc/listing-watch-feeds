@@ -58,7 +58,7 @@ def matches_keyword(keyword: str, text: str) -> bool:
     return re.search(pattern, text, flags=re.IGNORECASE) is not None
 
 
-def _clean_text(raw: str | None) -> str:
+def clean_text(raw: str | None) -> str:
     """Returns ``raw`` with HTML tags removed and whitespace collapsed; empty when ``raw`` is ``None``."""
     return " ".join(_TAG_PATTERN.sub(" ", raw or "").split())
 
@@ -67,7 +67,7 @@ def _child_text(element: ET.Element, *tags: str) -> str:
     """Returns the cleaned text of the first of ``element``'s children named in ``tags`` that has any."""
     for tag in tags:
         child = element.find(tag)
-        text = _clean_text("".join(child.itertext())) if child is not None else ""
+        text = clean_text("".join(child.itertext())) if child is not None else ""
         if text:
             return text
     return ""
@@ -116,7 +116,7 @@ def parse_feed(document: bytes) -> list[_Entry]:
     raise NotAFeedError("The URL doesn't return an RSS or Atom feed: its root element is neither rss nor feed.")
 
 
-def _trim_summary(summary: str) -> str:
+def trim_summary(summary: str) -> str:
     """Returns ``summary`` cut to ``SUMMARY_MAX_LENGTH`` characters, ending in an ellipsis when it was cut."""
     if len(summary) <= SUMMARY_MAX_LENGTH:
         return summary
@@ -167,7 +167,7 @@ class FeedSpider(Spider):
         """
         entries = parse_feed(http.fetch_url(self.url))
         return [
-            {"title": entry.title, "url": entry.url, "summary": _trim_summary(entry.summary)}
+            {"title": entry.title, "url": entry.url, "summary": trim_summary(entry.summary)}
             for entry in entries
             if self._passes_filters(entry)
         ]
