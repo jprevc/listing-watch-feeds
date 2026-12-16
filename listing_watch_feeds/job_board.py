@@ -216,6 +216,7 @@ class JobBoardSpider(Spider):
 
     @property
     def name(self) -> str:
+        """Returns the Spider's name, ``job_board``, as Queries refer to it."""
         return "job_board"
 
     def run(self, max_pages: int | None = None, should_stop: Callable[[], bool] | None = None) -> list[SpiderItem]:

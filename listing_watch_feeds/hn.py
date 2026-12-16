@@ -64,6 +64,7 @@ class HnWhoIsHiringSpider(Spider):
 
     @property
     def name(self) -> str:
+        """Returns the Spider's name, ``hn_whoishiring``, as Queries refer to it."""
         return "hn_whoishiring"
 
     def run(self, max_pages: int | None = None, should_stop: Callable[[], bool] | None = None) -> list[SpiderItem]:

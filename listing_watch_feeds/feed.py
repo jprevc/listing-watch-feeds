@@ -182,6 +182,7 @@ class FeedSpider(Spider):
 
     @property
     def name(self) -> str:
+        """Returns the Spider's name, ``feed``, as Queries refer to it."""
         return "feed"
 
     def run(self, max_pages: int | None = None, should_stop: Callable[[], bool] | None = None) -> list[SpiderItem]:
