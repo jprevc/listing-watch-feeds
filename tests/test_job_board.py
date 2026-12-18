@@ -60,7 +60,7 @@ EMPTY = {"ashby": {"jobs": []}, "greenhouse": {"jobs": []}, "lever": []}
 BAD = {"ashby": {"results": []}, "greenhouse": [], "lever": {"jobs": []}}
 
 
-def _run(provider: str, body: object, monkeypatch: pytest.MonkeyPatch, **config: str) -> list[dict[str, str]]:
+def _run_spider(provider: str, body: object, monkeypatch: pytest.MonkeyPatch, **config: str) -> list[dict[str, str]]:
     monkeypatch.setattr(job_board.http, "fetch_url", lambda url: json.dumps(body).encode())
     spider = JobBoardSpider(
         "q", "https://example.test/careers", config={"provider": provider, "board": "acme", **config}
@@ -69,7 +69,7 @@ def _run(provider: str, body: object, monkeypatch: pytest.MonkeyPatch, **config:
 
 
 def test_ashby_posting_becomes_item(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run("ashby", BODIES["ashby"], monkeypatch, title_keywords="python")
+    items = _run_spider("ashby", BODIES["ashby"], monkeypatch, title_keywords="python")
     assert items == [
         {
             "title": "Python Engineer",
@@ -83,7 +83,7 @@ def test_ashby_posting_becomes_item(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_greenhouse_posting_becomes_item(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run("greenhouse", BODIES["greenhouse"], monkeypatch, title_keywords="go")
+    items = _run_spider("greenhouse", BODIES["greenhouse"], monkeypatch, title_keywords="go")
     assert items == [
         {
             "title": "Go Developer",
@@ -97,7 +97,7 @@ def test_greenhouse_posting_becomes_item(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_lever_posting_becomes_item(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run("lever", BODIES["lever"], monkeypatch, title_keywords="data scientist")
+    items = _run_spider("lever", BODIES["lever"], monkeypatch, title_keywords="data scientist")
     assert items == [
         {
             "title": "Data Scientist",
@@ -112,42 +112,42 @@ def test_lever_posting_becomes_item(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("provider", ["ashby", "greenhouse", "lever"])
 def test_blank_filters_keep_all(provider: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert len(_run(provider, BODIES[provider], monkeypatch)) == 2
+    assert len(_run_spider(provider, BODIES[provider], monkeypatch)) == 2
 
 
 def test_missing_optional_fields_are_blank(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run("ashby", BODIES["ashby"], monkeypatch, title_keywords="designer")
+    items = _run_spider("ashby", BODIES["ashby"], monkeypatch, title_keywords="designer")
     assert items[0]["team"] == ""
     assert items[0]["compensation"] == ""
 
 
 def test_title_keywords_are_whole_word_and_case_insensitive(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (
-        _run("greenhouse", BODIES["greenhouse"], monkeypatch, title_keywords="GO, nothing")[0]["title"]
+        _run_spider("greenhouse", BODIES["greenhouse"], monkeypatch, title_keywords="GO, nothing")[0]["title"]
         == "Go Developer"
     )
-    assert _run("greenhouse", BODIES["greenhouse"], monkeypatch, title_keywords="Dev") == []
+    assert _run_spider("greenhouse", BODIES["greenhouse"], monkeypatch, title_keywords="Dev") == []
 
 
 def test_locations_match_a_secondary_location(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run("ashby", BODIES["ashby"], monkeypatch, locations="germany")
+    items = _run_spider("ashby", BODIES["ashby"], monkeypatch, locations="germany")
     assert [item["title"] for item in items] == ["Python Engineer"]
 
 
 def test_locations_match_primary_and_exclude_others(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run("lever", BODIES["lever"], monkeypatch, locations="Slovenia, Dublin")
+    items = _run_spider("lever", BODIES["lever"], monkeypatch, locations="Slovenia, Dublin")
     assert [item["title"] for item in items] == ["Data Scientist"]
 
 
 @pytest.mark.parametrize("provider", ["ashby", "greenhouse", "lever"])
 def test_empty_board_returns_no_items(provider: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _run(provider, EMPTY[provider], monkeypatch) == []
+    assert _run_spider(provider, EMPTY[provider], monkeypatch) == []
 
 
 @pytest.mark.parametrize("provider", ["ashby", "greenhouse", "lever"])
 def test_unexpected_shape_names_provider_and_board(provider: str, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(UnexpectedJobBoardError, match=rf"{provider} board 'acme'"):
-        _run(provider, BAD[provider], monkeypatch)
+        _run_spider(provider, BAD[provider], monkeypatch)
 
 
 def test_non_json_body_is_an_unexpected_shape(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -158,7 +158,7 @@ def test_non_json_body_is_an_unexpected_shape(monkeypatch: pytest.MonkeyPatch) -
 
 def test_posting_missing_its_title_is_an_unexpected_shape(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(UnexpectedJobBoardError):
-        _run("lever", [{"hostedUrl": "https://x.test/1"}], monkeypatch)
+        _run_spider("lever", [{"hostedUrl": "https://x.test/1"}], monkeypatch)
 
 
 def test_api_urls() -> None:

@@ -35,7 +35,7 @@ COMMENTS = {
 }
 
 
-def _run(
+def _run_spider(
     monkeypatch: pytest.MonkeyPatch,
     comments: Mapping[str, object] | None = None,
     threads: Mapping[str, object] | None = None,
@@ -55,7 +55,7 @@ def _run(
 
 
 def test_top_level_comments_of_the_newest_hiring_thread_become_items(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run(monkeypatch)
+    items = _run_spider(monkeypatch)
     assert [item["url"] for item in items] == [
         "https://news.ycombinator.com/item?id=11",
         "https://news.ycombinator.com/item?id=13",
@@ -63,28 +63,28 @@ def test_top_level_comments_of_the_newest_hiring_thread_become_items(monkeypatch
 
 
 def test_title_is_the_first_line_and_summary_is_plain_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    item = _run(monkeypatch)[0]
+    item = _run_spider(monkeypatch)[0]
     assert item["title"] == "Acme | Python Developer | Remote"
     assert item["summary"] == "Acme | Python Developer | Remote We build tools & use Django."
 
 
 def test_summary_is_trimmed_to_300_characters(monkeypatch: pytest.MonkeyPatch) -> None:
     comments = {"hits": [_comment("11", "Acme | Dev<p>" + "word " * 200 + "</p>")]}
-    assert len(_run(monkeypatch, comments)[0]["summary"]) <= 300
+    assert len(_run_spider(monkeypatch, comments)[0]["summary"]) <= 300
 
 
 def test_include_searches_the_whole_post(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run(monkeypatch, include="django, rust")
+    items = _run_spider(monkeypatch, include="django, rust")
     assert [item["url"] for item in items] == ["https://news.ycombinator.com/item?id=11"]
 
 
 def test_exclude_searches_the_whole_post(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _run(monkeypatch, exclude="kubernetes")
+    items = _run_spider(monkeypatch, exclude="kubernetes")
     assert [item["url"] for item in items] == ["https://news.ycombinator.com/item?id=11"]
 
 
 def test_a_thread_without_comments_gives_no_items(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert not _run(monkeypatch, {"hits": []})
+    assert not _run_spider(monkeypatch, {"hits": []})
 
 
 def test_no_hiring_thread_gives_no_items(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -94,6 +94,10 @@ def test_no_hiring_thread_gives_no_items(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_the_entry_point_resolves_to_the_spider() -> None:
-    (point,) = (ep for ep in entry_points(group="listing_watch.spiders") if ep.name == "hn_whoishiring")
+    (point,) = (
+        entry_point
+        for entry_point in entry_points(group="listing_watch.spiders")
+        if entry_point.name == "hn_whoishiring"
+    )
     assert point.load() is HnWhoIsHiringSpider
     assert HnWhoIsHiringSpider("q", "u").name == "hn_whoishiring"

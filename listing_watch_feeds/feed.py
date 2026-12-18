@@ -79,8 +79,8 @@ def _atom_content(entry: ET.Element) -> str:
     Text summaries hold escaped HTML, read as is. An XHTML summary holds child elements instead, so its text is
     read from them.
     """
-    for tag in (f"{ATOM_NAMESPACE}summary", f"{ATOM_NAMESPACE}content"):
-        child = entry.find(tag)
+    for tag_name in (f"{ATOM_NAMESPACE}summary", f"{ATOM_NAMESPACE}content"):
+        child = entry.find(tag_name)
         if child is None:
             continue
         text = child.text if child.text and child.text.strip() else "".join(child.itertext())
