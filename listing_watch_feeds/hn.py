@@ -34,10 +34,10 @@ def _plain_lines(comment_html: str | None) -> list[str]:
     return [line for line in lines if line]
 
 
-def _hits(body: bytes) -> list[dict[str, Any]]:
+def _search_hits(body: bytes) -> list[dict[str, Any]]:
     """Returns the ``hits`` of an Algolia response body."""
-    hits = json.loads(body).get("hits", [])
-    return [hit for hit in hits if isinstance(hit, dict)]
+    hits_payload = json.loads(body).get("hits", [])
+    return [search_hit for search_hit in hits_payload if isinstance(search_hit, dict)]
 
 
 class HnWhoIsHiringSpider(Spider):
@@ -80,10 +80,10 @@ class HnWhoIsHiringSpider(Spider):
         include = parse_keywords(self.config.get("include"))
         exclude = parse_keywords(self.config.get("exclude"))
         items: list[SpiderItem] = []
-        for hit in _hits(http.fetch_url(COMMENTS_URL.format(story_id=story_id))):
-            if str(hit.get("parent_id")) != story_id:
+        for search_hit in _search_hits(http.fetch_url(COMMENTS_URL.format(story_id=story_id))):
+            if str(search_hit.get("parent_id")) != story_id:
                 continue
-            lines = _plain_lines(hit.get("comment_text"))
+            lines = _plain_lines(search_hit.get("comment_text"))
             if not lines:
                 continue
             post = "\n".join(lines)
@@ -94,7 +94,7 @@ class HnWhoIsHiringSpider(Spider):
             items.append(
                 {
                     "title": lines[0],
-                    "url": ITEM_URL.format(item_id=hit.get("objectID")),
+                    "url": ITEM_URL.format(item_id=search_hit.get("objectID")),
                     "summary": trim_summary(clean_text(" ".join(lines))),
                 }
             )
@@ -103,7 +103,7 @@ class HnWhoIsHiringSpider(Spider):
     @staticmethod
     def _latest_story_id() -> str | None:
         """Returns the id of the newest "Who is hiring?" thread among the account's latest stories, if any."""
-        for hit in _hits(http.fetch_url(THREADS_URL)):
-            if str(hit.get("title", "")).startswith(THREAD_TITLE_PREFIX) and hit.get("objectID"):
-                return str(hit["objectID"])
+        for search_hit in _search_hits(http.fetch_url(THREADS_URL)):
+            if str(search_hit.get("title", "")).startswith(THREAD_TITLE_PREFIX) and search_hit.get("objectID"):
+                return str(search_hit["objectID"])
         return None

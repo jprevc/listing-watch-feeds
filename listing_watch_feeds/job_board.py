@@ -63,7 +63,7 @@ def build_api_url(provider: str, board: str) -> str:
     return urls[provider]
 
 
-def _text(value: Any, *, required: bool = False) -> str:  # Any: parsed JSON, not yet validated
+def _read_text(value: Any, *, required: bool = False) -> str:  # Any: parsed JSON, not yet validated
     """Returns ``value`` stripped if a string, else ``""``; raises ``KeyError`` when ``required`` and empty."""
     text = value.strip() if isinstance(value, str) else ""
     if required and not text:
@@ -71,7 +71,7 @@ def _text(value: Any, *, required: bool = False) -> str:  # Any: parsed JSON, no
     return text
 
 
-def _dedupe(locations: Sequence[str]) -> tuple[str, ...]:
+def _unique_locations(locations: Sequence[str]) -> tuple[str, ...]:
     """Returns the non-blank ``locations`` in order, without repeats."""
     return tuple(dict.fromkeys(location for location in locations if location))
 
@@ -86,16 +86,16 @@ def _read_ashby(data: Any) -> list[Posting]:  # Any: parsed JSON, not yet valida
     for job in data["jobs"]:
         if job.get("isListed") is False:
             continue
-        secondary = [_text(entry.get("location")) for entry in job.get("secondaryLocations") or []]
+        secondary = [_read_text(entry.get("location")) for entry in job.get("secondaryLocations") or []]
         compensation = job.get("compensation") or {}
         postings.append(
             Posting(
-                title=_text(job["title"], required=True),
-                url=_text(job["jobUrl"], required=True),
-                locations=_dedupe([_text(job.get("location")), *secondary]),
-                team=_text(job.get("team")) or _text(job.get("department")),
-                compensation=_text(compensation.get("scrapeableCompensationSalarySummary"))
-                or _text(compensation.get("compensationTierSummary")),
+                title=_read_text(job["title"], required=True),
+                url=_read_text(job["jobUrl"], required=True),
+                locations=_unique_locations([_read_text(job.get("location")), *secondary]),
+                team=_read_text(job.get("team")) or _read_text(job.get("department")),
+                compensation=_read_text(compensation.get("scrapeableCompensationSalarySummary"))
+                or _read_text(compensation.get("compensationTierSummary")),
             )
         )
     return postings
@@ -112,10 +112,10 @@ def _read_greenhouse(data: Any) -> list[Posting]:  # Any: parsed JSON, not yet v
         departments = job.get("departments") or []
         postings.append(
             Posting(
-                title=_text(job["title"], required=True),
-                url=_text(job["absolute_url"], required=True),
-                locations=_dedupe([_text((job.get("location") or {}).get("name"))]),
-                team=_text(departments[0].get("name")) if departments else "",
+                title=_read_text(job["title"], required=True),
+                url=_read_text(job["absolute_url"], required=True),
+                locations=_unique_locations([_read_text((job.get("location") or {}).get("name"))]),
+                team=_read_text(departments[0].get("name")) if departments else "",
             )
         )
     return postings
@@ -125,8 +125,8 @@ def _lever_compensation(salary_range: Mapping[str, Any] | None) -> str:
     """Returns a summary such as ``"USD 90000-120000 per-year-salary"`` of a Lever ``salaryRange``, or ``""``."""
     if not salary_range or salary_range.get("min") is None or salary_range.get("max") is None:
         return ""
-    parts = [_text(salary_range.get("currency")), f"{salary_range['min']}-{salary_range['max']}"]
-    parts.append(_text(salary_range.get("interval")))
+    parts = [_read_text(salary_range.get("currency")), f"{salary_range['min']}-{salary_range['max']}"]
+    parts.append(_read_text(salary_range.get("interval")))
     return " ".join(part for part in parts if part)
 
 
@@ -143,13 +143,14 @@ def _read_lever(data: Any) -> list[Posting]:  # Any: parsed JSON, not yet valida
         categories = job.get("categories") or {}
         postings.append(
             Posting(
-                title=_text(job["text"], required=True),
-                url=_text(job["hostedUrl"], required=True),
-                locations=_dedupe(
-                    [_text(categories.get("location")), *map(_text, categories.get("allLocations") or [])]
+                title=_read_text(job["text"], required=True),
+                url=_read_text(job["hostedUrl"], required=True),
+                locations=_unique_locations(
+                    [_read_text(categories.get("location")), *map(_read_text, categories.get("allLocations") or [])]
                 ),
-                team=_text(categories.get("team")) or _text(categories.get("department")),
-                compensation=_text(job.get("salaryDescriptionPlain")) or _lever_compensation(job.get("salaryRange")),
+                team=_read_text(categories.get("team")) or _read_text(categories.get("department")),
+                compensation=_read_text(job.get("salaryDescriptionPlain"))
+                or _lever_compensation(job.get("salaryRange")),
             )
         )
     return postings

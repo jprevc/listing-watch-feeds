@@ -21,7 +21,7 @@ class _Response:
     def __enter__(self) -> _Response:
         return self
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exception_details: Any) -> None:
         return None
 
     def read(self, size: int = -1) -> bytes:
